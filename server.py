@@ -44,7 +44,7 @@ if __name__ == "__main__":
     print(f"Python Runtime: {sys.version.split()[0]} ({sys.executable})")
     print(f"Directory:      {BACKEND_DIR}")
     print(f"Environment:    {os.environ['ENVIRONMENT']}")
-    print(f"Database:       {os.environ['DATABASE_URL']}")
+    print("Database configuration loaded")
     print("URL:            http://127.0.0.1:8000")
     print("API Docs:       http://127.0.0.1:8000/docs")
     print("=" * 60)

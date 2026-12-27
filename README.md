@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python: 3.11](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/downloads/release/python-3119/)
-[![Tests: 509 Passed](https://img.shields.io/badge/Tests-509%20Passed-brightgreen.svg)]()
+[![CI](https://github.com/Pranet20/AI-Based-Intelligent-Retrieval-of-Large-Scale-Scientific-Imaging-Data/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Pranet20/AI-Based-Intelligent-Retrieval-of-Large-Scale-Scientific-Imaging-Data/actions/workflows/ci.yml)
 [![Frozen Records: 128/128 Verified](https://img.shields.io/badge/Frozen%20Records-128%2F128%20Verified-blue.svg)](reports/final_audit/FINAL_HISTORICAL_IMMUTABILITY_REPORT.md)
 [![Status: Ready For Paper Writing](https://img.shields.io/badge/Status-READY__FOR__PAPER__WRITING-brightgreen.svg)](artifacts/final/FINAL_APPLICATION_RELEASE_REPORT.md)
 [![IEEE Paper Package](https://img.shields.io/badge/IEEE%20Paper%20Package-Complete-blue.svg)](paper/)
@@ -110,14 +110,27 @@ All numerical results below are cryptographically frozen, independently audited,
 
 ## 5. Quick Start & Execution
 
+Clone the repository and run commands from its root.
+
+```bash
+git clone https://github.com/Pranet20/AI-Based-Intelligent-Retrieval-of-Large-Scale-Scientific-Imaging-Data.git sci-intel
+cd sci-intel
+```
+
 ### 5.1 Docker Compose Deployment (Recommended)
 The multi-container stack runs PostgreSQL 15, the FastAPI backend, and the React frontend via Nginx reverse proxy:
 ```bash
-# 1. Copy environment template
-cp .env.example .env
+# First setup only. Keep existing .env files and database credentials.
+cp -n .env.example .env
+```
+
+Set **POSTGRES_PASSWORD** and **SECRET_KEY** in the root .env file. Generate each separately with `python -c "import secrets; print(secrets.token_hex(32))"`. Use the existing password for a previously initialized PostgreSQL volume. Keep .env private. DOCKER_SECRET_KEY and DOCKER_DATABASE_URL override the backend settings when provided.
+
+```bash
+docker compose config --quiet
 
 # 2. Build and launch services in background
-docker compose up -d
+docker compose up -d --build --wait --wait-timeout 180
 
 # 3. Verify container health status (all 3 healthy)
 docker compose ps
@@ -128,6 +141,8 @@ docker compose ps
 - **Deep Readiness Probe**: `http://localhost:8000/api/v1/readiness`
 
 ### 5.2 Local Development Environment (Python 3.11 & Node.js)
+
+The launcher defaults to SQLite if DATABASE_URL is unset. Set a fresh SECRET_KEY in the environment for local use. Run the web and API servers in separate terminals from the repository root.
 ```bash
 # Python 3.11 virtual environment setup
 python -m venv .venv
@@ -137,18 +152,22 @@ pip install -r requirements.txt
 pip install -e .
 
 # Launch Backend
-python scripts/run_backend.py
+python server.py
 # (Runs on http://127.0.0.1:8000)
 
 # Launch Frontend (in a separate terminal)
 cd platform/frontend
-npm install
+npm ci
 npm start
 # (Runs on http://localhost:3000)
 ```
 
 ### 5.3 Automated Verification & Test Suite Execution
-The repository includes a comprehensive, verified 509-test automated test suite:
+
+Run the validator with `--verify-only` to check the 128 historical entries without writing a report. Missing files, mismatches, invalid manifests and incorrect record counts return a nonzero exit status. Text records accept LF or CRLF line endings. Binary records require exact bytes.
+
+
+The [release snapshot](artifacts/final/FINAL_RELEASE_MASTER_SEAL.json) recorded the following historical counts. See the CI badge for current runs.
 - **Research Test Suite:** 424 passed tests (`pytest tests/`)
 - **Platform & Integration Suite:** 85 passed tests (`pytest platform/tests/`)
 - **Combined Total:** 509 passed / 0 failed / 0 skipped
@@ -166,7 +185,7 @@ pytest platform/tests/test_canonical_scientific_flow.py -v
 # Run full research test suite (424 tests)
 pytest tests/ -v
 
-# Run combined 509-test suite
+# Run the current combined suite
 pytest tests/ platform/tests/ -q
 
 # Test production frontend build
