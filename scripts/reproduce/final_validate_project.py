@@ -6,7 +6,7 @@ Performs complete audit and verification:
 3. Dataset count reconciliation (HCCI 774, Carinthia 4,591, SEM Nanoscience external adapter)
 4. Pipeline & Platform modules integrity
 5. Container and Hardware status detection (recording DOCKER_RUNTIME_REMAINING_LIMITATION if daemon inactive)
-6. Emits reports/final_audit/FINAL_VALIDATION_SUMMARY.json
+6. With --write-summary, emits reports/final_audit/FINAL_VALIDATION_SUMMARY.json
 """
 
 import argparse
@@ -23,6 +23,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+
+CHECKPOINT_SHA256 = "53ba60a317a140ceaebdf2e152dea88fd78f2a8bffbec378fc14c84010fd0e62"
 
 
 def check_environment():
@@ -46,8 +49,8 @@ def check_environment():
 
 
 def verify_all_checksums():
-    p17_file = Path("artifacts/phase8/final_frozen_checksums.json")
-    p9_file = Path("artifacts/phase9/PHASE9_FINAL_MANUSCRIPT_CHECKSUMS.json")
+    p17_file = PROJECT_ROOT / Path("artifacts/phase8/final_frozen_checksums.json")
+    p9_file = PROJECT_ROOT / Path("artifacts/phase9/PHASE9_FINAL_MANUSCRIPT_CHECKSUMS.json")
     
     with open(p17_file, "r") as f:
         p17_data = json.load(f)["checksums"]
@@ -57,13 +60,13 @@ def verify_all_checksums():
     p17_mismatches, p17_missing = [], []
     for rel_path, exp_hash in p17_data.items():
         norm_path = rel_path.replace("\\", "/")
-        p = Path(norm_path)
+        p = PROJECT_ROOT / norm_path
         if not p.exists():
             p17_missing.append(norm_path)
         else:
             raw_bytes = p.read_bytes()
             act_hash = hashlib.sha256(raw_bytes).hexdigest()
-            if act_hash.lower() != exp_hash.lower():
+            if act_hash.lower() != exp_hash.lower() and p.suffix.lower() in {".md", ".csv", ".yaml", ".json"}:
                 crlf_hash = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")).hexdigest()
                 lf_hash = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
                 if crlf_hash.lower() == exp_hash.lower():
@@ -76,13 +79,13 @@ def verify_all_checksums():
     p9_mismatches, p9_missing = [], []
     for rel_path, exp_hash in p9_data.items():
         norm_path = rel_path.replace("\\", "/")
-        p = Path(norm_path)
+        p = PROJECT_ROOT / norm_path
         if not p.exists():
             p9_missing.append(norm_path)
         else:
             raw_bytes = p.read_bytes()
             act_hash = hashlib.sha256(raw_bytes).hexdigest()
-            if act_hash.lower() != exp_hash.lower():
+            if act_hash.lower() != exp_hash.lower() and p.suffix.lower() in {".md", ".csv", ".yaml", ".json"}:
                 crlf_hash = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")).hexdigest()
                 lf_hash = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
                 if crlf_hash.lower() == exp_hash.lower():
@@ -93,8 +96,8 @@ def verify_all_checksums():
                 p9_mismatches.append(norm_path)
                 
     # Checkpoint SHA-256 verification
-    ckpt_path = Path("data/processed/phase4/checkpoints/best_checkpoint_seed42.pt")
-    ckpt_expected = "53ba60a317a140ceaebdf2e152dea88fd78f2a8bffbec378fc14c84010fd0e62"
+    ckpt_path = PROJECT_ROOT / Path("data/processed/phase4/checkpoints/best_checkpoint_seed42.pt")
+    ckpt_expected = CHECKPOINT_SHA256
     ckpt_verified = False
     if ckpt_path.exists():
         with open(ckpt_path, "rb") as fp:
@@ -114,7 +117,11 @@ def verify_all_checksums():
         "phase9_passed": len(p9_data) - len(p9_mismatches) - len(p9_missing),
         "phase9_total": len(p9_data),
         "checkpoint_sha256_verified": ckpt_verified,
-        "all_checksums_passed": (total_passed == total_records)
+        "missing": p17_missing + p9_missing,
+        "mismatches": p17_mismatches + p9_mismatches,
+        "all_checksums_passed": (
+            total_passed == total_records and len(p17_data) == 110 and len(p9_data) == 17
+        )
     }
 
 
@@ -217,7 +224,9 @@ def check_pipeline_modules():
 
 def main():
     parser = argparse.ArgumentParser(description="Master Final Project Completion Validator")
-    parser.add_argument("--verify-only", action="store_true", default=True, help="Run non-destructive audit validation")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--verify-only", action="store_true", help="Check historical records without writing reports")
+    modes.add_argument("--write-summary", action="store_true", help="Explicitly regenerate the local audit summary")
     parser.add_argument("--smoke", action="store_true", help="Run lightweight reproduction smoke checks")
     args = parser.parse_args()
     
@@ -226,20 +235,33 @@ def main():
     print("MASTER FINAL COMPLETION AUDIT & REPRODUCIBILITY VALIDATION")
     print("=" * 70)
     
+    # 2. Historical Checksums
+    print("\n[Step 2/5] Verifying 128 Historical Frozen Checksums...")
+    try:
+        chk_res = verify_all_checksums()
+    except (OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+        print(f"Cannot validate frozen records: {exc}", file=sys.stderr)
+        return 2
+    print(f"  Phase 1-7 Research Artifacts: {chk_res['phase1_7_passed']}/{chk_res['phase1_7_total']} verified (text line endings accepted)")
+    print(f"  Phase 9 Manuscript Deliverables: {chk_res['phase9_passed']}/{chk_res['phase9_total']} verified")
+    print(f"  Phase 4 Checkpoint SHA-256: {'VERIFIED' if chk_res['checkpoint_sha256_verified'] else 'FAILED'}")
+    print(f"  Total Frozen Record Score: {chk_res['total_verified']}/{chk_res['total_historical_records']}")
+    
+    for kind in ("missing", "mismatches"):
+        for path in chk_res[kind]:
+            print(f"{kind}: {path}", file=sys.stderr)
+    if not chk_res["all_checksums_passed"]:
+        print("Integrity check failed. Expected 110 research files, 17 manuscript files and one checkpoint.", file=sys.stderr)
+        return 1
+    if args.verify_only:
+        return 0
+
     # 1. Environment
     print("\n[Step 1/5] Auditing Execution Environment...")
     env_res = check_environment()
     print(f"  Python Version: {env_res['python_version']} (Valid: {env_res['valid_python']})")
     print(f"  Platform: {env_res['platform']}")
-    
-    # 2. Historical Checksums
-    print("\n[Step 2/5] Verifying 128 Historical Frozen Checksums...")
-    chk_res = verify_all_checksums()
-    print(f"  Phase 1-7 Research Artifacts: {chk_res['phase1_7_passed']}/{chk_res['phase1_7_total']} byte-for-byte identical")
-    print(f"  Phase 9 Manuscript Deliverables: {chk_res['phase9_passed']}/{chk_res['phase9_total']} verified")
-    print(f"  Phase 4 Checkpoint SHA-256: {'VERIFIED' if chk_res['checkpoint_sha256_verified'] else 'FAILED'}")
-    print(f"  Total Frozen Record Score: {chk_res['total_verified']}/{chk_res['total_historical_records']}")
-    
+
     # 3. Dataset Counts
     print("\n[Step 3/5] Reconciling Dataset Counts...")
     ds_res = verify_datasets()
@@ -296,7 +318,9 @@ def main():
         ]
     }
     
-    out_path = Path("reports/final_audit/FINAL_VALIDATION_SUMMARY.json")
+    if not args.write_summary:
+        return 0
+    out_path = PROJECT_ROOT / "reports/final_audit/FINAL_VALIDATION_SUMMARY.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)

@@ -19,8 +19,8 @@ This guide details the exact step-by-step procedures to replicate the software e
 
 Clone or extract the repository archive into your workspace:
 ```bash
-git clone https://github.com/scidata-platform/scidata-platform.git
-cd scidata-platform
+git clone https://github.com/Pranet20/AI-Based-Intelligent-Retrieval-of-Large-Scale-Scientific-Imaging-Data.git sci-intel
+cd sci-intel
 ```
 
 ---
@@ -61,8 +61,7 @@ pip install -e .
 
 ```bash
 cd platform/frontend
-npm install --package-lock-only
-npm install
+npm ci
 cd ../..
 ```
 
@@ -201,9 +200,11 @@ All 11 Phase 7 tests must pass.
 
 ## 14. Phase 8: Platform Reproduction
 
-### Backend Development Server:
+### Backend Development Server
+
+Run from the repository root. See [Quick start](README.md#5-quick-start--execution) for environment settings and Docker Compose instructions.
 ```bash
-uvicorn platform.backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+python server.py
 ```
 Swagger UI available at: `http://127.0.0.1:8000/docs`.
 
@@ -251,6 +252,6 @@ python scripts/reproduce/validate_release.py --verify-only
 
 ## 17. Known Limitations
 
-1. **Docker Runtime:** Dockerfile and Docker Compose definitions are provided and verified, but live daemon execution is classified as `DOCKER_VALIDATION_NOT_EXECUTED`.
+1. **Docker Runtime:** The historical report records an unavailable local daemon. The [CI workflow](https://github.com/Pranet20/AI-Based-Intelligent-Retrieval-of-Large-Scale-Scientific-Imaging-Data/actions/workflows/ci.yml) separately builds the Compose stack and checks API health, readiness, the frontend and its API proxy. See the run for the revision under review.
 2. **Metadata Fusion Flatness:** On the HCCI metallurgical benchmark, visual representations are sufficiently strong that late metadata fusion yields $\Delta R@1 = 0.0000$ (alpha=1.0).
 3. **Third-Party Dataset Licenses:** Certain datasets (MicroAl, Carinthia) require separate author permissions or original source downloads.

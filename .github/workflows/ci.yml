@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   checksum-and-audit:
     name: Checksum & Research Immutability
@@ -87,7 +90,7 @@ jobs:
       - name: Build Frontend Bundle
         run: |
           cd platform/frontend
-          npm install
+          npm ci
           CI=false npm run build
 
   container-build:
@@ -97,9 +100,17 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Generate temporary Compose credentials
+        run: |
+          for key in POSTGRES_PASSWORD SECRET_KEY; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+
       - name: Validate Docker Compose Configuration
         run: |
-          docker compose config
+          docker compose config --quiet
 
       - name: Build Container Stack
         run: |
@@ -108,15 +119,14 @@ jobs:
       - name: Prepare Container Storage Permissions
         run: |
           mkdir -p platform/storage/originals platform/storage/thumbnails platform/storage/indexes
-          chmod -R 777 platform/storage
+          sudo chown -R 10001:10001 platform/storage
 
       - name: Start Services
         run: |
-          docker compose up -d
+          docker compose up -d --wait --wait-timeout 180
 
       - name: Verify Service Health & Connectivity
         run: |
-          sleep 15
           docker compose ps
           curl -f http://localhost:8000/api/v1/health || exit 1
           curl -f http://localhost:8000/api/v1/readiness || exit 1

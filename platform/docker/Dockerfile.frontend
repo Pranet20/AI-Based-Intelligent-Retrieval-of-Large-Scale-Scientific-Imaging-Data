@@ -8,8 +8,8 @@ FROM node:18-alpine AS build
 WORKDIR /app
 
 # Install dependencies
-COPY platform/frontend/package.json ./
-RUN npm install
+COPY platform/frontend/package.json platform/frontend/package-lock.json ./
+RUN npm ci
 
 # Build static bundle
 COPY platform/frontend/ ./

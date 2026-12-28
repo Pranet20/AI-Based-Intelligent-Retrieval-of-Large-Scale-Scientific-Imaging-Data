@@ -26,3 +26,7 @@ release_final/
 tmp/
 temp/
 scratch/
+.env
+.env.*
+**/.env
+**/.env.*
