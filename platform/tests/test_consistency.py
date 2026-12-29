@@ -80,3 +80,25 @@ def test_phase4_adapter_numerical_consistency():
 
     assert cos_sim >= 0.99999, f"Cosine similarity {cos_sim} below threshold 0.99999"
     assert max_diff < 1e-4, f"Max absolute difference {max_diff} exceeded 1e-4"
+
+
+@pytest.mark.parametrize("invalid", ["empty", "nan", "size"])
+def test_invalid_output_never_reaches_index(monkeypatch, invalid):
+    from unittest.mock import Mock
+    from src.ingestion.reader import ScientificImageReader
+
+    engine = DINOv2Engine()
+    vector = np.zeros(engine.dimension)
+    if invalid == "nan":
+        vector[0] = np.nan
+    if invalid == "size":
+        vector = np.ones(engine.dimension + 1)
+    monkeypatch.setattr(ScientificImageReader, "load_array", lambda path: (Mock(), {}))
+    encoder = Mock()
+    encoder.extract_features.return_value = [vector]
+    preprocessor = Mock()
+    preprocessor.preprocess_array.return_value = (Mock(), {})
+    monkeypatch.setattr(engine, "_encoder", encoder)
+    monkeypatch.setattr(engine, "_preprocessor", preprocessor)
+    with pytest.raises(ValueError, match="Invalid DINOv2"):
+        engine.embed_image("fixture")

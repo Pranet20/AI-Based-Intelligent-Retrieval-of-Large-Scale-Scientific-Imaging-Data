@@ -211,3 +211,16 @@ a:hover {
   @keyframes compare-in { from { opacity: .45; transform: translateY(6px); } }
   .comparison-panel { animation: compare-in .16s ease-out; }
 }
+
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
