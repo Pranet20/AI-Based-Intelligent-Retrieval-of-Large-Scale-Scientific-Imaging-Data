@@ -21,8 +21,8 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
 
     ApiClient.getHealth()
       .then((h) => {
-        setDbStatus(h.database || "connected");
-        setFaissCount(h.faiss_index_count);
+        setDbStatus(h.database || "unknown");
+        setFaissCount(Number.isSafeInteger(h.faiss_index_count) && h.faiss_index_count >= 0 ? h.faiss_index_count : null);
       })
       .catch(() => {
         setDbStatus("unreachable");
@@ -130,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
             <Activity size={14} color="var(--accent-primary)" />
             <span>FAISS Vectors:</span>
             <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-              {faissCount !== null ? faissCount.toLocaleString() : "..."}
+              {faissCount !== null ? faissCount.toLocaleString() : "—"}
             </span>
           </div>
         </div>
