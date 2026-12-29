@@ -35,15 +35,38 @@ export const Search: React.FC = () => {
   const [targetDetail, setTargetDetail] = useState<ImageDetailResponse | null>(null);
   const [loadingComparison, setLoadingComparison] = useState(false);
 
-  const handleSearch = async (e?: React.FormEvent) => {
+  const request = React.useRef(0);
+  const comparison = React.useRef(0);
+  const [resultSource, setResultSource] = useState<number | null>(null);
+  const [comparisonError, setComparisonError] = useState(false);
+
+  const closeComparison = () => {
+    comparison.current++;
+    setComparisonTargetId(null);
+    setQueryDetail(null);
+    setTargetDetail(null);
+  };
+
+  const handleSearch = async (e?: React.FormEvent, source = queryImageId) => {
     if (e) e.preventDefault();
-    if (!queryImageId) return;
+    const id = ++request.current;
+    closeComparison();
+    setResults([]);
+    setLatencyMs(null);
+    setResultSource(null);
+    const qId = Number(source);
+    if (!/^[0-9]+$/.test(source) || !Number.isSafeInteger(qId) || qId < 1 ||
+        !Number.isInteger(topK) || topK < 1 || topK > 50) {
+      setLoading(false);
+      setError("Use a positive whole image ID and request 1 to 50 matches.");
+      return;
+    }
 
     setLoading(true);
     setError(null);
     const start = performance.now();
     try {
-      const qId = parseInt(queryImageId, 10);
+
       let data: SearchResult[];
       if (useHybrid) {
         const metaQuery: Record<string, any> = {};
@@ -53,37 +76,49 @@ export const Search: React.FC = () => {
       } else {
         data = await ApiClient.searchByVector(qId, topK, modality || undefined, representation);
       }
+      if (request.current !== id) return;
+      setResultSource(qId);
       setLatencyMs(performance.now() - start);
       setResults(data);
     } catch (err: any) {
-      setError(err.message || "Vector search failed");
+      if (request.current === id) setError(err.message || "Vector search failed");
     } finally {
-      setLoading(false);
+      if (request.current === id) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (searchParams.get("query_id")) {
-      handleSearch();
+    const source = searchParams.get("query_id");
+    if (source !== null) {
+      setQueryImageId(source);
+      void handleSearch(undefined, source);
     }
+    return () => {
+      request.current++;
+      comparison.current++;
+    };
+    // Search only on URL navigation or explicit form submission.
   }, [searchParams]);
 
-  // Load details for comparison
   const openComparison = async (targetId: number) => {
+    if (resultSource === null) return;
+    const id = ++comparison.current;
     setComparisonTargetId(targetId);
+    setComparisonError(false);
     setLoadingComparison(true);
     try {
-      const qId = parseInt(queryImageId, 10);
+      const qId = resultSource;
       const [qData, tData] = await Promise.all([
         ApiClient.getImage(qId),
         ApiClient.getImage(targetId),
       ]);
+      if (id !== comparison.current) return;
       setQueryDetail(qData);
       setTargetDetail(tData);
-    } catch (err) {
-      console.error("Comparison load error:", err);
+    } catch {
+      if (id === comparison.current) setComparisonError(true);
     } finally {
-      setLoadingComparison(false);
+      if (id === comparison.current) setLoadingComparison(false);
     }
   };
 
@@ -103,13 +138,14 @@ export const Search: React.FC = () => {
       {/* Query Formulation Form */}
       <div className="card">
         <form onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 220px 120px auto", gap: "16px", alignItems: "end" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "16px", alignItems: "end" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "6px" }}>
                 Query Micrograph ID *
               </label>
               <input
                 type="number"
+                min="1" step="1" aria-label="Query image ID"
                 value={queryImageId}
                 onChange={(e) => setQueryImageId(e.target.value)}
                 placeholder="e.g. 1"
@@ -140,7 +176,7 @@ export const Search: React.FC = () => {
               <input
                 type="number"
                 min="1"
-                max="50"
+                max="50" required aria-label="Number of matches"
                 value={topK}
                 onChange={(e) => setTopK(Number(e.target.value))}
                 className="input-field"
@@ -171,7 +207,7 @@ export const Search: React.FC = () => {
             </label>
 
             {useHybrid && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "12px", padding: "12px", backgroundColor: "var(--bg-canvas)", borderRadius: "var(--radius-md)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "16px", marginTop: "12px", padding: "12px", backgroundColor: "var(--bg-canvas)", borderRadius: "var(--radius-md)" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>
                     Modality Filter
@@ -202,8 +238,11 @@ export const Search: React.FC = () => {
         </form>
       </div>
 
+      {!loading && resultSource !== null && !results.length && (
+        <p role="status">No matches for image #{resultSource}. Try adjusting the filters.</p>
+      )}
       {error && (
-        <div className="card" style={{ borderLeft: "4px solid var(--status-risk)", color: "var(--status-risk)" }}>
+        <div role="alert" className="card" style={{ borderLeft: "4px solid var(--status-risk)", color: "var(--status-risk)" }}>
           {error}
         </div>
       )}
@@ -224,25 +263,32 @@ export const Search: React.FC = () => {
           backdropFilter: "blur(6px)",
           padding: "20px"
         }}>
-          <div className="card" style={{ width: "960px", maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto", padding: "24px" }}>
+          <div role="dialog" aria-label="Micrograph comparison" className="card comparison-panel" style={{ width: "960px", maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto", padding: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "10px" }}>
                 <ArrowRightLeft size={20} color="var(--accent-primary)" />
                 <span>Side-by-Side Micrograph Comparison</span>
               </h2>
-              <button onClick={() => setComparisonTargetId(null)} className="btn btn-secondary btn-sm">
+              <button aria-label="Close comparison" onClick={closeComparison} className="btn btn-secondary btn-sm">
                 <X size={16} />
               </button>
             </div>
 
-            {loadingComparison || !queryDetail || !targetDetail ? (
+            {comparisonError ? (
+              <div role="alert">
+                <p>Could not load both images. Your retrieval results are still available.</p>
+                <button className="btn btn-secondary" onClick={() => openComparison(comparisonTargetId)}>
+                  Retry comparison
+                </button>
+              </div>
+            ) : loadingComparison || !queryDetail || !targetDetail ? (
               <div style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
                 Loading dual micrograph comparison spectra...
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                 {/* Dual Image Preview */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "16px" }}>
                   <div style={{ textAlign: "center" }}>
                     <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--accent-primary)", marginBottom: "6px" }}>
                       Query Micrograph #{queryDetail.id}
@@ -342,7 +388,7 @@ export const Search: React.FC = () => {
           }}>
             <div>
               <h2 style={{ fontSize: "15px", fontWeight: 600, color: "var(--text-primary)" }}>
-                Retrieval Matches ({results.length})
+                Retrieval Matches ({results.length}) · Query #{resultSource}
               </h2>
               {latencyMs !== null && (
                 <div style={{ fontSize: "11px", color: "var(--accent-cyan)", marginTop: "2px" }}>
